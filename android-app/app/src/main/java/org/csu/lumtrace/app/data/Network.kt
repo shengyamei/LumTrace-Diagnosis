@@ -69,6 +69,9 @@ interface ApiService {
 
     @GET("diagnosis/history")
     suspend fun history(): ApiResult<List<DiagnosisResponse>>
+
+    @GET("drug-food/query")
+    suspend fun drugFood(@Query("drugName") drugName: String): ApiResult<DrugFoodDto>
 }
 
 object ApiClient {

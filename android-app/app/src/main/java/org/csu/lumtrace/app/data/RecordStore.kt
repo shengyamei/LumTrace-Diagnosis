@@ -23,7 +23,10 @@ data class LocalRecord(
     val severity: Int = 1,
     val suggestion: String? = null,
     val symptomNames: List<String> = emptyList(),
-    val candidates: List<String> = emptyList()
+    val candidates: List<String> = emptyList(),
+    val temperature: Double? = null,
+    val painScore: Int? = null,
+    val note: String? = null
 )
 
 object RecordStore {

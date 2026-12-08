@@ -51,6 +51,7 @@ import org.csu.lumtrace.app.data.DiagnosisResponse
 import org.csu.lumtrace.app.data.LocalRecord
 import org.csu.lumtrace.app.data.LocalSymptoms
 import org.csu.lumtrace.app.data.OfflineTriage
+import org.csu.lumtrace.app.data.OfflineMode
 import org.csu.lumtrace.app.data.RecordStore
 import org.csu.lumtrace.app.data.SymptomDto
 
@@ -63,7 +64,8 @@ data class SymptomUiState(
     val keyword: String = "",
     val submitting: Boolean = false,
     val submitError: String? = null,
-    val offline: Boolean = false
+    val offline: Boolean = false,
+    val forced: Boolean = false
 ) {
     val categories: List<String>
         get() = all.mapNotNull { it.category }.distinct().sorted()
@@ -96,6 +98,9 @@ class SymptomViewModel : ViewModel() {
             loadError = null
         )
         viewModelScope.launch {
+            val forced = OfflineMode.isForced(ApiClient.appContext)
+            uiState = uiState.copy(forced = forced)
+            if (forced) return@launch
             try {
                 val result = ApiClient.service().symptoms()
                 if (!result.isSuccess) return@launch
@@ -251,11 +256,14 @@ fun SymptomScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "离线演示模式：使用内置症状库",
+                            if (state.forced) "手动离线模式：使用内置症状库（首页可关闭）"
+                            else "离线演示模式：使用内置症状库",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = viewModel::load) { Text("连接服务器") }
+                        if (!state.forced) {
+                            TextButton(onClick = viewModel::load) { Text("连接服务器") }
+                        }
                     }
                 }
             }

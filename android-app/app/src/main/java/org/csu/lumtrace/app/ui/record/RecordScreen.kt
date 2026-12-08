@@ -2,6 +2,7 @@ package org.csu.lumtrace.app.ui.record
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,12 +14,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,12 +32,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -49,7 +56,8 @@ import kotlin.math.roundToInt
 data class RecordUiState(
     val loading: Boolean = true,
     val records: List<LocalRecord> = emptyList(),
-    val detail: LocalRecord? = null
+    val detail: LocalRecord? = null,
+    val showAdd: Boolean = false
 )
 
 class RecordViewModel : ViewModel() {
@@ -90,6 +98,48 @@ class RecordViewModel : ViewModel() {
             uiState = uiState.copy(records = emptyList())
         }
     }
+
+    fun openAdd() {
+        uiState = uiState.copy(showAdd = true)
+    }
+
+    fun closeAdd() {
+        uiState = uiState.copy(showAdd = false)
+    }
+
+    fun addManual(chief: String, temperature: Double?, painScore: Int?, note: String?) {
+        val title = chief.trim()
+        if (title.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val severity = when {
+                (temperature != null && temperature >= 39.0) ||
+                    (painScore != null && painScore >= 7) -> 3
+                (temperature != null && temperature >= 38.0) ||
+                    (painScore != null && painScore >= 4) -> 2
+                else -> 1
+            }
+            RecordStore.add(
+                ApiClient.appContext,
+                LocalRecord(
+                    id = now,
+                    time = now,
+                    source = "手动",
+                    topDisease = title,
+                    confidence = 0.0,
+                    severity = severity,
+                    suggestion = null,
+                    symptomNames = emptyList(),
+                    candidates = emptyList(),
+                    temperature = temperature,
+                    painScore = painScore,
+                    note = note
+                )
+            )
+            val list = RecordStore.load(ApiClient.appContext)
+            uiState = uiState.copy(showAdd = false, loading = false, records = list)
+        }
+    }
 }
 
 private fun formatTime(time: Long): String {
@@ -114,11 +164,16 @@ private fun buildExportText(records: List<LocalRecord>): String {
     val sb = StringBuilder("溯光智诊 · 病程记录\n\n")
     records.forEach { r ->
         sb.append("时间：").append(formatTime(r.time)).append('\n')
-        sb.append("参考方向：").append(r.topDisease).append('\n')
-        sb.append("关注程度：").append(severityText(r.severity)).append('\n')
+        sb.append(if (r.source == "手动") "主诉：" else "参考方向：").append(r.topDisease).append('\n')
+        r.temperature?.let { sb.append("体温：").append(it).append("℃\n") }
+        r.painScore?.let { sb.append("疼痛评分：").append(it).append(" 分\n") }
+        if (r.source != "手动") {
+            sb.append("关注程度：").append(severityText(r.severity)).append('\n')
+        }
         if (r.symptomNames.isNotEmpty()) {
             sb.append("症状：").append(r.symptomNames.joinToString("、")).append('\n')
         }
+        r.note?.takeIf { it.isNotBlank() }?.let { sb.append("备注：").append(it).append('\n') }
         val suggestion = r.suggestion
         if (!suggestion.isNullOrBlank()) {
             sb.append("建议：").append(suggestion).append('\n')
@@ -147,31 +202,37 @@ fun RecordScreen(
             )
         },
         bottomBar = {
-            if (state.records.isNotEmpty()) {
-                Surface(shadowElevation = 8.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(shadowElevation = 8.dp) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Button(
+                        onClick = viewModel::openAdd,
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
-                        Button(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, buildExportText(state.records))
-                                }
-                                context.startActivity(
-                                    Intent.createChooser(intent, "导出病程记录")
-                                )
-                            },
-                            modifier = Modifier.weight(1f).height(52.dp)
-                        ) {
-                            Text("导出文本")
-                        }
-                        OutlinedButton(
-                            onClick = viewModel::clearAll,
-                            modifier = Modifier.height(52.dp)
-                        ) {
-                            Text("清空")
+                        Text("记录病情")
+                    }
+                    if (state.records.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, buildExportText(state.records))
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(intent, "导出病程记录")
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text("导出文本")
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::clearAll,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("清空")
+                            }
                         }
                     }
                 }
@@ -192,7 +253,7 @@ fun RecordScreen(
                 Text("还没有病程记录", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "在「AI 导诊分诊」完成一次评估后，会自动记录在本机",
+                    "可点下方「记录病情」手动录入，或在「AI 导诊分诊」完成评估后自动记录",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -223,8 +284,14 @@ fun RecordScreen(
                 text = {
                     Column {
                         Text("时间：" + formatTime(record.time))
-                        Text("参考方向：" + record.topDisease)
-                        Text("参考置信度：" + (record.confidence * 100).roundToInt() + "%")
+                        if (record.source == "手动") {
+                            Text("主诉：" + record.topDisease)
+                        } else {
+                            Text("参考方向：" + record.topDisease)
+                            Text("参考置信度：" + (record.confidence * 100).roundToInt() + "%")
+                        }
+                        record.temperature?.let { Text("体温：" + it + "℃") }
+                        record.painScore?.let { Text("疼痛评分：" + it + " 分") }
                         Text(
                             "关注程度：" + severityText(record.severity),
                             color = severityColor(record.severity),
@@ -232,6 +299,10 @@ fun RecordScreen(
                         )
                         if (record.symptomNames.isNotEmpty()) {
                             Text("症状：" + record.symptomNames.joinToString("、"))
+                        }
+                        record.note?.takeIf { it.isNotBlank() }?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text("备注：" + it)
                         }
                         val suggestion = record.suggestion
                         if (!suggestion.isNullOrBlank()) {
@@ -261,6 +332,13 @@ fun RecordScreen(
                 }
             )
         }
+
+        if (state.showAdd) {
+            AddRecordDialog(
+                onDismiss = viewModel::closeAdd,
+                onConfirm = viewModel::addManual
+            )
+        }
     }
 }
 
@@ -278,7 +356,11 @@ private fun RecordCard(record: LocalRecord, onClick: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    if (record.source == "离线") "离线" else "在线",
+                    when (record.source) {
+                        "手动" -> "手动记录"
+                        "离线" -> "离线评估"
+                        else -> "在线评估"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -295,6 +377,19 @@ private fun RecordCard(record: LocalRecord, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = severityColor(record.severity)
             )
+            if (record.temperature != null || record.painScore != null) {
+                Spacer(Modifier.height(4.dp))
+                val extra = buildString {
+                    record.temperature?.let { append("体温 ").append(it).append("℃") }
+                    if (record.temperature != null && record.painScore != null) append(" · ")
+                    record.painScore?.let { append("疼痛 ").append(it).append(" 分") }
+                }
+                Text(
+                    extra,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (record.symptomNames.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -305,4 +400,82 @@ private fun RecordCard(record: LocalRecord, onClick: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun AddRecordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (chief: String, temperature: Double?, painScore: Int?, note: String?) -> Unit
+) {
+    var chief by remember { mutableStateOf("") }
+    var tempText by remember { mutableStateOf("") }
+    var pain by remember { mutableStateOf<Int?>(null) }
+    var note by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("记录病情") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = chief,
+                    onValueChange = { chief = it },
+                    label = { Text("主诉，如：咳嗽加重、夜间发热") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = tempText,
+                    onValueChange = { input ->
+                        tempText = input.filter { it.isDigit() || it == '.' }
+                    },
+                    label = { Text("体温（℃，可选）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("疼痛评分（0 无痛 ~ 10 剧痛，可选）", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0, 2, 4, 6, 8, 10).forEach { score ->
+                        FilterChip(
+                            selected = pain == score,
+                            onClick = { pain = if (pain == score) null else score },
+                            label = { Text(score.toString()) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("备注（可选）") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(
+                        chief.trim(),
+                        tempText.toDoubleOrNull(),
+                        pain,
+                        note.trim().ifBlank { null }
+                    )
+                },
+                enabled = chief.isNotBlank()
+            ) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
 }

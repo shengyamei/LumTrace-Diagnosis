@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import org.csu.lumtrace.app.ui.drug.DrugFoodScreen
 import org.csu.lumtrace.app.ui.home.HomeScreen
 import org.csu.lumtrace.app.ui.login.LoginScreen
 import org.csu.lumtrace.app.ui.record.RecordScreen
@@ -18,6 +19,7 @@ object Routes {
     const val RESULT = "result"
     const val RECORD = "record"
     const val REMINDER = "reminder"
+    const val DRUG_FOOD = "drug_food"
 }
 
 @Composable
@@ -43,6 +45,7 @@ fun AppNavHost() {
                 onOpenSymptom = { navController.navigate(Routes.SYMPTOM) },
                 onOpenRecords = { navController.navigate(Routes.RECORD) },
                 onOpenReminders = { navController.navigate(Routes.REMINDER) },
+                onOpenDrugFood = { navController.navigate(Routes.DRUG_FOOD) },
                 onLogout = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(Routes.HOME) { inclusive = true }
@@ -64,6 +67,9 @@ fun AppNavHost() {
         }
         composable(Routes.REMINDER) {
             ReminderScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.DRUG_FOOD) {
+            DrugFoodScreen(onBack = { navController.popBackStack() })
         }
     }
 }

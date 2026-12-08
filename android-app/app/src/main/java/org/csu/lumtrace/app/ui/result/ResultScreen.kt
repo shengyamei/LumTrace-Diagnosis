@@ -121,21 +121,25 @@ private fun ResultContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(4.dp))
+                    val topDisease = result.topDisease
+                        ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", true) }
                     Text(
-                        result.topDisease ?: "暂无明显匹配",
+                        topDisease ?: "暂未匹配到明确方向",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(12.dp))
-                    Row {
-                        Text("参考置信度：", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "${(result.confidence * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (topDisease != null) {
+                        Row {
+                            Text("参考置信度：", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "${(result.confidence * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
                     }
-                    Spacer(Modifier.height(4.dp))
                     Row {
                         Text("关注程度：", style = MaterialTheme.typography.bodyMedium)
                         Text(

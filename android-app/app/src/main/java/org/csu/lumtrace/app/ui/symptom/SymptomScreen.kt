@@ -180,7 +180,9 @@ class SymptomViewModel : ViewModel() {
                     id = now,
                     time = now,
                     source = if (offline) "离线" else "在线",
-                    topDisease = data.topDisease ?: "暂无明显匹配",
+                    topDisease = data.topDisease
+                        ?.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", true) }
+                        ?: "暂无明显匹配",
                     confidence = data.confidence,
                     severity = data.severity,
                     suggestion = data.suggestion,

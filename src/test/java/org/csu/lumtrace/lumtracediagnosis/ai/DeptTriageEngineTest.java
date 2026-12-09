@@ -68,6 +68,21 @@ class DeptTriageEngineTest {
     }
 
     @Test
+    @DisplayName("红旗词命中非最高分科室时仍返回 redFlag=true（跨科室急症不丢失）")
+    void shouldKeepRedFlagAcrossDepts() {
+        List<DeptRule> rules = List.of(
+                rule("长期反复盗汗", "感染科/全科", "建议完善筛查", 0),
+                rule("血尿", "泌尿外科", "血尿需尽快线下检查", 1)
+        );
+
+        DeptTriageEngine.TriageResult result = DeptTriageEngine.match("长期反复盗汗伴血尿", rules);
+
+        assertNotNull(result);
+        assertEquals("感染科/全科", result.deptName());
+        assertTrue(result.redFlag());
+    }
+
+    @Test
     @DisplayName("长关键词优先：心口疼 不应被泛化的「疼」规则抢走")
     void shouldPreferLongerKeyword() {
         List<DeptRule> rules = List.of(

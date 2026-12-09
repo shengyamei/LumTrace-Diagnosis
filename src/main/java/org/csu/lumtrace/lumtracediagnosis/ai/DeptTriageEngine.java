@@ -96,7 +96,10 @@ public class DeptTriageEngine {
             }
         }
         DeptHit hit = best.getValue();
-        return new TriageResult(best.getKey(), hit.tip, hit.sortedKeywords(), hit.score, hit.redFlag);
+        // 红旗急症跨科室判定：任一所命中规则 red_flag=1 即为急症（合规优先），
+        // 避免红旗词命中非最高分科室时随科室桶被丢弃
+        boolean anyRedFlag = deptHits.values().stream().anyMatch(h -> h.redFlag);
+        return new TriageResult(best.getKey(), hit.tip, hit.sortedKeywords(), hit.score, anyRedFlag);
     }
 
     /** 交付表关键词以顿号分隔多个同义词；兼容中文/英文逗号，去空白 */

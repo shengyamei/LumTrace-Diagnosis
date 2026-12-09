@@ -119,7 +119,7 @@ mvn clean install
 3. 大赛现场支持断网离线模式：关闭大模型调用，仅依靠内置规则库完成演示。
 4. **大模型能力说明**：本项目依赖阿里云百炼 qwen-plus API，该模型当前无通用免费额度；**评审演示使用本机预配置密钥进行现场演示，线上分发源码仅保留规则降级链路**。评委如需自行复现完整 LLM 链路，需要自行充值按量调用。
    系统内置自动降级逻辑：LLM 调用失败自动切换规则引擎，核心业务流程不受影响。
-   配置方式：后端读取环境变量 `LUMTRACE_LLM_API_KEY`（或按 `src/main/resources/application-local.yaml.example` 模板创建本地配置，该文件已被 .gitignore 忽略，不随仓库分发）。
+   配置方式：默认 MySQL profile 读取环境变量 `LUMTRACE_LLM_API_KEY`；`h2` 测试/演示 profile 下用 `LUMTRACE_AI_LLM_API_KEY` 覆盖其空 Key 配置（启动命令见 `docs/演示脚本-v1.md` 1.1 节）。也可复制 `src/main/resources/application-local.yaml.example` 为本地配置（该文件已被 .gitignore 忽略，不随仓库分发）。
 
 📦 Git提交规范
 ```

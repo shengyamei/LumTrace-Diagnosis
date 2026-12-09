@@ -9,6 +9,6 @@ import java.util.List;
 @Mapper
 public interface DeptRuleMapper {
 
-    @Select("SELECT * FROM t_dept_rule")
+    @Select("SELECT * FROM t_dept_rule ORDER BY id")
     List<DeptRule> selectAll();
 }

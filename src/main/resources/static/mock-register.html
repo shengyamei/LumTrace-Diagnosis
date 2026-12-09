@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>模拟挂号（演示版）- 溯光智诊</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0;
+            padding: 16px;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+            font-size: 18px;
+            line-height: 1.6;
+            color: #1a1a1a;
+            background: #f4f6f8;
+        }
+        .banner {
+            background: #fff4e5;
+            border: 2px solid #ff9f43;
+            border-radius: 12px;
+            padding: 14px 16px;
+            font-size: 17px;
+            font-weight: 600;
+            color: #8a4b00;
+            margin-bottom: 16px;
+        }
+        h1 { font-size: 26px; margin: 8px 0 4px; }
+        .sub { color: #5a6570; font-size: 16px; margin-bottom: 16px; }
+        .card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .label { font-size: 15px; color: #6b7785; margin-bottom: 6px; }
+        .dept {
+            font-size: 24px;
+            font-weight: 700;
+            color: #0b6bcb;
+            min-height: 34px;
+        }
+        .empty { color: #b23b3b; font-size: 18px; }
+        .emergency {
+            display: none;
+            margin-top: 16px;
+            padding: 18px 20px;
+            background: #d93025;
+            color: #fff;
+            border-radius: 12px;
+            font-size: 20px;
+            font-weight: 700;
+            line-height: 1.5;
+            text-align: center;
+            box-shadow: 0 6px 18px rgba(217, 48, 37, 0.35);
+        }
+        .emergency.show { display: block; }
+        .option {
+            display: block;
+            width: 100%;
+            text-align: left;
+            font-size: 18px;
+            padding: 14px 16px;
+            margin: 8px 0;
+            border: 2px solid #d6dde5;
+            border-radius: 12px;
+            background: #fff;
+            color: #1a1a1a;
+        }
+        .option.selected {
+            border-color: #0b6bcb;
+            background: #e8f2fd;
+            font-weight: 600;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 18px;
+            font-size: 21px;
+            font-weight: 700;
+            color: #fff;
+            background: #0b6bcb;
+            border: none;
+            border-radius: 14px;
+            margin-top: 8px;
+        }
+        .btn:disabled { background: #9db7d3; }
+        .tip { font-size: 15px; color: #6b7785; margin-top: 10px; }
+        .footer {
+            font-size: 15px;
+            color: #6b7785;
+            margin-top: 18px;
+            padding-top: 12px;
+            border-top: 1px dashed #cfd8e3;
+        }
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: 40px;
+            transform: translateX(-50%);
+            background: rgba(20, 30, 40, 0.92);
+            color: #fff;
+            padding: 14px 22px;
+            border-radius: 30px;
+            font-size: 17px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+<div class="banner">演示版模拟挂号页：不产生真实挂号、不收取费用、不占用号源。真实挂号请通过医院官方渠道。</div>
+
+<div class="emergency" id="emergency">您描述的症状可能属于急症，请立即前往急诊科或拨打 120。</div>
+
+<h1>模拟挂号</h1>
+<div class="sub">溯光智诊 · AI 就医便民小助手</div>
+
+<div class="card">
+    <div class="label">推荐科室（来自 AI 导诊分诊结果）</div>
+    <div class="dept" id="dept">—</div>
+    <div class="tip">如与实际情况不符，请以医院导诊台分诊为准。</div>
+</div>
+
+<div class="card">
+    <div class="label">选择医院（演示数据）</div>
+    <button class="option" type="button" data-name="中南大学湘雅医院">中南大学湘雅医院</button>
+    <button class="option" type="button" data-name="湖南省人民医院">湖南省人民医院</button>
+    <button class="option" type="button" data-name="中南大学湘雅二医院">中南大学湘雅二医院</button>
+</div>
+
+<div class="card">
+    <div class="label">选择时段（演示数据）</div>
+    <button class="option" type="button" data-name="明天上午 09:00-11:00">明天上午 09:00-11:00</button>
+    <button class="option" type="button" data-name="明天下午 14:00-16:00">明天下午 14:00-16:00</button>
+    <button class="option" type="button" data-name="后天上午 09:00-11:00">后天上午 09:00-11:00</button>
+</div>
+
+<button class="btn" id="submit" type="button" disabled>确认挂号（模拟）</button>
+
+<div class="footer">
+    本工具仅为健康辅助参考，不能替代执业医师面诊、诊断和开具处方。
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    (function () {
+        var params = new URLSearchParams(window.location.search);
+        var dept = (params.get('dept') || '').trim();
+        // 红旗急症：分诊接口 registerUrl 透传 redFlag=1，页面顶部展示红色急症提示（D 合规文案）
+        if ((params.get('redFlag') || '') === '1') {
+            document.getElementById('emergency').className = 'emergency show';
+        }
+        var deptEl = document.getElementById('dept');
+        if (dept) {
+            deptEl.textContent = dept;
+        } else {
+            deptEl.textContent = '未指定科室，请先完成 AI 导诊分诊';
+            deptEl.className = 'dept empty';
+        }
+
+        var hospital = '';
+        var slot = '';
+        var submit = document.getElementById('submit');
+        var toast = document.getElementById('toast');
+
+        var groups = document.querySelectorAll('.card');
+        // 医院卡片与时段卡片分别维护单选状态
+        bindGroup(groups[1], function (value) { hospital = value; refresh(); });
+        bindGroup(groups[2], function (value) { slot = value; refresh(); });
+
+        function bindGroup(card, onPick) {
+            var buttons = card.querySelectorAll('.option');
+            buttons.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    buttons.forEach(function (b) { b.classList.remove('selected'); });
+                    btn.classList.add('selected');
+                    onPick(btn.getAttribute('data-name'));
+                });
+            });
+        }
+
+        function refresh() {
+            submit.disabled = !(dept && hospital && slot);
+        }
+
+        submit.addEventListener('click', function () {
+            showToast('挂号成功（模拟）：' + dept + ' · ' + hospital + ' · ' + slot);
+            submit.textContent = '已挂号（模拟）';
+            submit.disabled = true;
+        });
+
+        var timer = null;
+        function showToast(text) {
+            toast.textContent = text;
+            toast.style.display = 'block';
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(function () { toast.style.display = 'none'; }, 4000);
+        }
+    })();
+</script>
+</body>
+</html>

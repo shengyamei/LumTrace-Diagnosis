@@ -51,14 +51,20 @@ public class LlmClient {
         return Boolean.TRUE.equals(aiConfig.getOfflineMode());
     }
 
+    /** 使用分诊固定提示词调用模型 */
+    public String chat(String userPrompt) {
+        return chat(PromptTemplates.SYSTEM_PROMPT, userPrompt);
+    }
+
     /**
      * 调用 OpenAI 兼容的 /chat/completions 接口。
      *
+     * @param systemPrompt 场景固定约束提示词（分诊 / 禁忌各自独立）
      * @return 模型返回的 content 原文
      * @throws LlmUnavailableException 未配置 Key / 离线模式 / 调用与解析失败
      */
     @SuppressWarnings("unchecked")
-    public String chat(String userPrompt) {
+    public String chat(String systemPrompt, String userPrompt) {
         AiConfig.Llm llm = aiConfig.getLlm();
         if (isOffline()) {
             throw new LlmUnavailableException("离线模式已开启，不调用大模型");
@@ -71,7 +77,7 @@ public class LlmClient {
         body.put("model", llm.getModel());
         body.put("temperature", 0.2);
         body.put("messages", List.of(
-                Map.of("role", "system", "content", PromptTemplates.SYSTEM_PROMPT),
+                Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", userPrompt)
         ));
 

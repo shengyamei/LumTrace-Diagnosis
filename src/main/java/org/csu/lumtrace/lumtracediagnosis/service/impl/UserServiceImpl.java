@@ -48,7 +48,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public User register(RegisterRequest req) {
         if (userMapper.countByUsername(req.getUsername()) > 0) {
-            throw new BusinessException("用户名已存在");
+            throw new BusinessException(400, "用户名已存在");
         }
         User u = new User();
         u.setUsername(req.getUsername());
@@ -60,6 +60,8 @@ public class UserServiceImpl implements UserService {
         u.setStatus(AppConstants.STATUS_ENABLED);
         u.setGender(0);
         userMapper.insert(u);
+        // 不向前端回传密码摘要
+        u.setPassword(null);
         return u;
     }
 
@@ -71,13 +73,16 @@ public class UserServiceImpl implements UserService {
         return u;
     }
 
-    /** 简化密码摘要，生产请使用 BCrypt */
+    /**
+     * SHA-256 摘要（W2 用户模块迁移 BCrypt，见 docs/W1-待决事项.md）。
+     * 注意：byte 必须与 0xff 按位与，否则负字节会被格式化成 8 位十六进制。
+     */
     private static String sha256(String raw) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] bytes = md.digest(raw.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : bytes) sb.append(String.format("%02x", b));
+            StringBuilder sb = new StringBuilder(64);
+            for (byte b : bytes) sb.append(String.format("%02x", b & 0xff));
             return sb.toString();
         } catch (Exception e) {
             throw new BusinessException("密码摘要失败");

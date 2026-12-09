@@ -1,5 +1,6 @@
 package org.csu.lumtrace.lumtracediagnosis.service.impl;
 
+import org.csu.lumtrace.lumtracediagnosis.common.exception.BusinessException;
 import org.csu.lumtrace.lumtracediagnosis.entity.Doctor;
 import org.csu.lumtrace.lumtracediagnosis.mapper.DoctorMapper;
 import org.csu.lumtrace.lumtracediagnosis.service.DoctorService;
@@ -26,6 +27,8 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     public Doctor getById(Long id) {
-        return doctorMapper.selectById(id);
+        Doctor doctor = doctorMapper.selectById(id);
+        if (doctor == null) throw new BusinessException(404, "医生不存在");
+        return doctor;
     }
 }

@@ -1,5 +1,6 @@
 package org.csu.lumtrace.lumtracediagnosis.controller;
 
+import org.csu.lumtrace.lumtracediagnosis.common.exception.BusinessException;
 import org.csu.lumtrace.lumtracediagnosis.common.util.UserContext;
 import org.csu.lumtrace.lumtracediagnosis.dto.request.DiagnosisRequest;
 import org.csu.lumtrace.lumtracediagnosis.dto.response.DiagnosisResponse;
@@ -34,6 +35,11 @@ public class DiagnosisController {
 
     @GetMapping("/{id}")
     public Result<DiagnosisRecord> detail(@PathVariable Long id) {
-        return Result.success(diagnosisService.getById(id));
+        DiagnosisRecord record = diagnosisService.getById(id);
+        // 越权校验：患者只能看自己的记录，医生/管理员可查看
+        if (!UserContext.getUserId().equals(record.getUserId()) && !UserContext.isDoctorOrAdmin()) {
+            throw new BusinessException(403, "无权查看他人的诊断记录");
+        }
+        return Result.success(record);
     }
 }

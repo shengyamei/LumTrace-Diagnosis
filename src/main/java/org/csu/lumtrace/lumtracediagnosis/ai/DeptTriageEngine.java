@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,9 +18,10 @@ import java.util.Map;
 /**
  * 科室分诊规则匹配原型（架构说明书 2.4 规则引擎层，成员C / W1）。
  * <p>
- * 匹配策略：对用户主诉做规则库全量关键词包含判断，
+ * 匹配策略：对用户主诉做规则库全量关键词包含判断（交付表关键词以顿号分隔多个同义词，逐词匹配），
  * 同一科室命中的关键词长度累加为得分（长关键词优先，避免「疼」压过「心口疼」），
- * 取最高分科室返回；全不命中返回 {@code null}，交由大模型兜底。
+ * 取最高分科室返回；命中规则中任一 red_flag=1 时标记红旗急症；
+ * 全不命中返回 {@code null}，交由大模型兜底。
  * <p>
  * 匹配算法与数据源解耦：{@link #match(String, List)} 为纯函数，可脱离数据库单测。
  */
@@ -54,6 +57,11 @@ public class DeptTriageEngine {
         return match(text, rules);
     }
 
+    /** 当前生效规则条数，供 /ai/status 与验收报告展示 */
+    public int ruleCount() {
+        return rules.size();
+    }
+
     /**
      * 纯函数匹配，便于单元测试与规则库离线校验。
      *
@@ -66,41 +74,67 @@ public class DeptTriageEngine {
             return null;
         }
 
-        // 科室 -> 命中的关键词
-        Map<String, List<String>> deptHits = new LinkedHashMap<>();
+        // 科室 -> 命中聚合（得分 / 命中词 / 红旗 / 最优提示）
+        Map<String, DeptHit> deptHits = new LinkedHashMap<>();
         for (DeptRule rule : rules) {
-            if (rule == null || rule.getKeyword() == null || rule.getKeyword().isBlank()) continue;
-            if (text.contains(rule.getKeyword())) {
-                deptHits.computeIfAbsent(rule.getDeptName(), k -> new ArrayList<>()).add(rule.getKeyword());
+            if (rule == null || rule.getDeptName() == null || rule.getKeyword() == null) continue;
+            boolean red = rule.getRedFlag() != null && rule.getRedFlag() == 1;
+            for (String keyword : splitKeywords(rule.getKeyword())) {
+                if (!text.contains(keyword)) continue;
+                deptHits.computeIfAbsent(rule.getDeptName(), k -> new DeptHit())
+                        .add(keyword, rule.getTip(), red, text.indexOf(keyword));
             }
         }
         if (deptHits.isEmpty()) {
             return null;
         }
 
-        String bestDept = null;
-        List<String> bestHits = List.of();
-        int bestScore = -1;
-        for (Map.Entry<String, List<String>> entry : deptHits.entrySet()) {
-            int score = entry.getValue().stream().mapToInt(String::length).sum();
-            if (score > bestScore) {
-                bestScore = score;
-                bestDept = entry.getKey();
-                bestHits = entry.getValue();
+        Map.Entry<String, DeptHit> best = null;
+        for (Map.Entry<String, DeptHit> entry : deptHits.entrySet()) {
+            if (best == null || entry.getValue().score > best.getValue().score) {
+                best = entry;
             }
         }
-
-        return new TriageResult(bestDept, findTip(bestDept, rules), List.copyOf(bestHits), bestScore);
+        DeptHit hit = best.getValue();
+        return new TriageResult(best.getKey(), hit.tip, hit.sortedKeywords(), hit.score, hit.redFlag);
     }
 
-    private static String findTip(String deptName, List<DeptRule> rules) {
-        for (DeptRule rule : rules) {
-            if (deptName != null && deptName.equals(rule.getDeptName())
-                    && rule.getTip() != null && !rule.getTip().isBlank()) {
-                return rule.getTip();
+    /** 交付表关键词以顿号分隔多个同义词；兼容中文/英文逗号，去空白 */
+    private static String[] splitKeywords(String keyword) {
+        return Arrays.stream(keyword.split("[、，,]"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
+    }
+
+    /** 单科室命中聚合：得分累加、红旗汇总、取命中词最长规则的提示作为就医提示 */
+    private static final class DeptHit {
+        private int score;
+        private boolean redFlag;
+        private int bestKeywordLength = -1;
+        private String tip;
+        private final List<Hit> hits = new ArrayList<>();
+
+        private void add(String keyword, String ruleTip, boolean red, int position) {
+            score += keyword.length();
+            redFlag = redFlag || red;
+            if (keyword.length() > bestKeywordLength) {
+                bestKeywordLength = keyword.length();
+                tip = ruleTip;
             }
+            hits.add(new Hit(keyword, position));
         }
-        return null;
+
+        /** 按在主诉中出现的位置排序，便于前端/日志展示 */
+        private List<String> sortedKeywords() {
+            return hits.stream()
+                    .sorted(Comparator.comparingInt(Hit::position))
+                    .map(Hit::keyword)
+                    .toList();
+        }
+    }
+
+    private record Hit(String keyword, int position) {
     }
 
     /**
@@ -108,7 +142,8 @@ public class DeptTriageEngine {
      * @param tip         就医提示
      * @param hitKeywords 命中的关键词
      * @param score       匹配得分（命中关键词长度累加）
+     * @param redFlag     是否命中红旗急症（任一命中规则 red_flag=1）
      */
-    public record TriageResult(String deptName, String tip, List<String> hitKeywords, int score) {
+    public record TriageResult(String deptName, String tip, List<String> hitKeywords, int score, boolean redFlag) {
     }
 }

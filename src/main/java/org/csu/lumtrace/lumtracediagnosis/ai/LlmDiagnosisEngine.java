@@ -52,13 +52,15 @@ public class LlmDiagnosisEngine implements AiDiagnosisEngine {
         DiagnosisResponse resp = new DiagnosisResponse();
         resp.setDeptName(dept);
         resp.setTip(tip);
-        // 合规约束：AI 层不输出疾病结论，疾病相关字段保持空值语义
-        resp.setTopDisease("UNKNOWN");
+        // 合规约束（D2）：AI 层不输出疾病结论，疾病相关字段一律置空
+        resp.setTopDisease(null);
         resp.setConfidence(BigDecimal.ZERO);
         resp.setSeverity(1);
-        resp.setSuggestion(tip != null ? tip : content);
+        // 不直接把模型原文当建议回传，只回就医提示；无提示时用标准安全话术
+        resp.setSuggestion(tip != null && !tip.isBlank() ? tip : AppConstants.SAFE_SUGGESTION);
         resp.setCandidates(Collections.emptyList());
-        resp.setDisclaimer(AppConstants.DISCLAIMER);
+        resp.setEngine(AppConstants.ENGINE_LLM);
+        resp.setDisclaimer(AppConstants.DISCLAIMER_AI);
         return resp;
     }
 

@@ -7,38 +7,41 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 分诊规则匹配原型单元测试（成员C / W1 验收物）。
+ * 分诊规则匹配单元测试（成员C / W1 验收物）。
  * <p>
  * 不依赖数据库：直接构造规则列表，验证匹配算法本身。
+ * 规则格式与成员D《医学合规交付表》一致：关键词顿号分隔、red_flag 红旗标记。
  */
 class DeptTriageEngineTest {
 
-    /** 与 schema.sql 首批种子数据同构的最小规则集 */
+    /** 与 db/schema.sql 正式种子数据同构的最小规则集 */
     private static final List<DeptRule> RULES = List.of(
-            rule("喉咙疼", "耳鼻喉科", "建议避免辛辣刺激饮食，多饮水"),
-            rule("咽痛", "耳鼻喉科", "建议避免辛辣刺激饮食，多饮水"),
-            rule("发烧", "发热门诊", "请先测量并记录体温"),
-            rule("咳嗽", "呼吸内科", "注意休息与保暖"),
-            rule("反酸", "消化内科", "建议清淡饮食"),
-            rule("胸闷", "心血管内科", "胸闷伴大汗请立即就医"),
-            rule("心慌", "心血管内科", "建议心内科评估心率"),
-            rule("皮疹", "皮肤科", "避免抓挠与热水烫洗")
+            rule("持续胸痛、压榨感、胸痛伴大汗", "急诊科/心内科", "持续胸痛伴大汗请立刻前往急诊", 1),
+            rule("心慌、心跳快、胸闷", "心内科", "建议心内科评估心律情况", 0),
+            rule("咳嗽咳痰、咽痛、流鼻涕", "呼吸内科", "建议呼吸内科评估呼吸道情况", 0),
+            rule("咽痛伴吞咽困难", "耳鼻喉科", "吞咽受阻请尽快就诊", 1),
+            rule("呕吐、腹泻、腹痛", "消化内科", "剧烈腹痛、频繁吐泻请急诊", 1),
+            rule("反酸、烧心、上腹痛", "消化内科", "建议消化内科评估胃食管情况", 0),
+            rule("耳鸣、听力下降", "耳鼻喉科", "耳鼻喉科评估听力情况", 0),
+            rule("皮疹、皮肤瘙痒", "皮肤科", "皮肤科评估皮损情况", 0)
     );
 
     @Test
-    @DisplayName("说明书功能1用例：反复喉咙疼、发烧3天 → 耳鼻喉科")
+    @DisplayName("交付表口径：咽痛伴吞咽困难 → 耳鼻喉科，长关键词压过短词「咽痛」")
     void shouldTriageSoreThroat() {
-        DeptTriageEngine.TriageResult result = DeptTriageEngine.match("反复喉咙疼、发烧3天", RULES);
+        DeptTriageEngine.TriageResult result = DeptTriageEngine.match("咽痛伴吞咽困难", RULES);
 
         assertNotNull(result);
         assertEquals("耳鼻喉科", result.deptName());
-        assertTrue(result.hitKeywords().contains("喉咙疼"));
-        assertEquals("建议避免辛辣刺激饮食，多饮水", result.tip());
+        assertTrue(result.hitKeywords().contains("咽痛伴吞咽困难"));
+        assertEquals("吞咽受阻请尽快就诊", result.tip());
+        assertTrue(result.redFlag());
     }
 
     @Test
@@ -47,23 +50,35 @@ class DeptTriageEngineTest {
         DeptTriageEngine.TriageResult result = DeptTriageEngine.match("有点胸闷，还老是心慌", RULES);
 
         assertNotNull(result);
-        assertEquals("心血管内科", result.deptName());
+        assertEquals("心内科", result.deptName());
         assertEquals(List.of("胸闷", "心慌"), result.hitKeywords());
         assertEquals(4, result.score());
+        assertFalse(result.redFlag());
+    }
+
+    @Test
+    @DisplayName("红旗规则命中时 redFlag=true（持续胸痛 / 胸痛伴大汗）")
+    void shouldMarkRedFlagWhenEmergency() {
+        DeptTriageEngine.TriageResult result = DeptTriageEngine.match("突然持续胸痛，压榨感，胸痛伴大汗", RULES);
+
+        assertNotNull(result);
+        assertEquals("急诊科/心内科", result.deptName());
+        assertTrue(result.redFlag());
+        assertEquals(12, result.score());
     }
 
     @Test
     @DisplayName("长关键词优先：心口疼 不应被泛化的「疼」规则抢走")
     void shouldPreferLongerKeyword() {
         List<DeptRule> rules = List.of(
-                rule("疼", "全科门诊", "可以先挂全科"),
-                rule("心口疼", "心血管内科", "胸闷心痛请尽快就医")
+                rule("疼", "全科门诊", "可以先挂全科", 0),
+                rule("心口疼", "心内科", "胸闷心痛请尽快就医", 0)
         );
 
         DeptTriageEngine.TriageResult result = DeptTriageEngine.match("我今天心口疼得厉害", rules);
 
         assertNotNull(result);
-        assertEquals("心血管内科", result.deptName());
+        assertEquals("心内科", result.deptName());
     }
 
     @Test
@@ -80,11 +95,12 @@ class DeptTriageEngineTest {
         assertNull(DeptTriageEngine.match("随便说点什么", List.of()));
     }
 
-    private static DeptRule rule(String keyword, String deptName, String tip) {
+    private static DeptRule rule(String keyword, String deptName, String tip, int redFlag) {
         DeptRule r = new DeptRule();
         r.setKeyword(keyword);
         r.setDeptName(deptName);
         r.setTip(tip);
+        r.setRedFlag(redFlag);
         return r;
     }
 }

@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 本地私有配置（含 API Key，不进仓库；zip 交付包请直接压缩项目文件夹） ###
+application-local.yaml

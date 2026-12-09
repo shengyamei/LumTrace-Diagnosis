@@ -1,0 +1,33 @@
+# ============================================================
+# 集成测试专用 profile：H2 内存库（MODE=MySQL）
+# 启动真实 HTTP 链路时使用，不依赖本机 MySQL，也不调用外部大模型。
+# 用法：@ActiveProfiles("h2")
+# ============================================================
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:lumtrace_it;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:db/h2-schema.sql
+
+# 测试环境强制无 Key：引擎确定性为 RULE，离线开关行为可断言，
+# 避免开发机恰好设置了 LUMTRACE_LLM_API_KEY 导致断言漂移。
+lumtrace:
+  ai:
+    offline-mode: false
+    llm:
+      api-key: ""
+
+# 收敛 SQL 日志噪音，失败时仍保留业务日志
+mybatis:
+  configuration:
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+logging:
+  level:
+    org.csu.lumtrace: INFO

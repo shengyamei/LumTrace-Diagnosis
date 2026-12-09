@@ -34,8 +34,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/user/login",
                         "/user/register",
                         "/symptom/list",
+                        "/health",
                         "/error",
-                        "/favicon.ico"
+                        "/favicon.ico",
+                        // 模拟挂号页：功能一验收要求【去挂号】可直接跳转，
+                        // 演示时在浏览器/手机直接打开，不强制先登录（页面本身不含任何用户数据）
+                        "/mock-register.html",
+                        "/css/**",
+                        "/js/**",
+                        "/images/**"
                 );
     }
 }

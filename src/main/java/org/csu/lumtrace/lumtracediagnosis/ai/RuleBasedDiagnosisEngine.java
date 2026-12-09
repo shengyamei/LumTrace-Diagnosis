@@ -17,15 +17,18 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 加权规则引擎：基于疾病-症状权重矩阵的相似度打分。
+ * 【已停用】旧版疾病-症状加权打分引擎（W1 原型）。
  * <p>
- * 打分公式：
- * <pre>
- * score(d) = Σ (w_i · hit_i) / Σ w_i
- * 若必备症状未命中 → score *= 0.4 惩罚
- * </pre>
+ * 架构说明书 2.4 与 4.5 明确要求「不做疾病判断，仅推荐科室，禁止输出诊断结论」，
+ * 本引擎输出「高度疑似【X】」类结论触碰答辩红线（W1 待决事项 D2），
+ * 自 W4 起已退出主链路：不再注册为 Spring Bean，分诊改由
+ * {@link DeptTriageEngine}（规则优先）+ {@link LlmDiagnosisEngine}（兜底）承担。
+ * <p>
+ * 文件保留仅作历史对照，答辩时可作为「合规演进」的说明材料，后续版本删除。
+ *
+ * @deprecated 违反说明书「不做疾病判断」红线，请勿再进行注入或调用
  */
-@Component
+@Deprecated
 public class RuleBasedDiagnosisEngine implements AiDiagnosisEngine {
     private static final Logger log = LoggerFactory.getLogger(RuleBasedDiagnosisEngine.class);
 
@@ -43,11 +46,16 @@ public class RuleBasedDiagnosisEngine implements AiDiagnosisEngine {
         reload();
     }
 
-    /** 允许 Service 层手动触发知识库热更新 */
+    /** 允许 Service 层手动触发知识库热更新；加载失败不阻断启动（断网/未建库时仍可起服务） */
     public void reload() {
-        List<MedicalKnowledge> all = knowledgeMapper.selectAll();
-        knowledgeIndex = all.stream().collect(Collectors.groupingBy(MedicalKnowledge::getDiseaseName));
-        log.info("医学知识库加载完成: {} 条映射, {} 种疾病", all.size(), knowledgeIndex.size());
+        try {
+            List<MedicalKnowledge> all = knowledgeMapper.selectAll();
+            knowledgeIndex = all.stream().collect(Collectors.groupingBy(MedicalKnowledge::getDiseaseName));
+            log.info("医学知识库加载完成: {} 条映射, {} 种疾病", all.size(), knowledgeIndex.size());
+        } catch (Exception e) {
+            knowledgeIndex = new HashMap<>();
+            log.error("医学知识库加载失败，规则引擎暂不可用（请检查数据库）：{}", e.getMessage());
+        }
     }
 
     @Override

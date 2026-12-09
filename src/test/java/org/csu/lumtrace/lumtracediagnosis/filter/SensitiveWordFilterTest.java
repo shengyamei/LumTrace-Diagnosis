@@ -35,15 +35,37 @@ class SensitiveWordFilterTest {
     }
 
     @Test
-    @DisplayName("命中确诊/用药类表述时整句拦截并替换为安全话术")
+    @DisplayName("命中确诊/开药类表述时整句拦截并替换为安全话术")
     void shouldBlockDiagnosisAndMedication() {
         String raw = "您已确诊为急性咽炎，建议服用头孢克肟，一次两片。";
         SensitiveWordFilter.FilterResult result = filter.check(raw);
 
-        assertTrue(result.blocked(), "确诊+用药表述必须触发拦截");
+        assertTrue(result.blocked(), "确诊+开药表述必须触发拦截");
         assertEquals(AppConstants.SAFE_SUGGESTION, result.safeText());
         assertTrue(result.hitWords().contains("确诊"));
+        assertTrue(result.hitWords().contains("建议服用"));
+    }
+
+    @Test
+    @DisplayName("D8：服用/剂量等正常科普表述只软化，不整句拦截")
+    void shouldSoftenMedicationWording() {
+        String raw = "服用期间避免饮酒，剂量请遵医嘱。";
+        SensitiveWordFilter.FilterResult result = filter.check(raw);
+
+        assertFalse(result.blocked(), "正常科普文案不得被整句误杀");
+        assertEquals("使用期间避免饮酒，用法用量请遵医嘱。", result.safeText());
         assertTrue(result.hitWords().contains("服用"));
+        assertTrue(result.hitWords().contains("剂量"));
+    }
+
+    @Test
+    @DisplayName("D8：给出具体药品与剂量的建议仍然拦截")
+    void shouldStillBlockMedicationAdvice() {
+        SensitiveWordFilter.FilterResult result = filter.check("建议口服头孢克肟，每日两次。");
+
+        assertTrue(result.blocked());
+        assertEquals(AppConstants.SAFE_SUGGESTION, result.safeText());
+        assertTrue(result.hitWords().contains("建议口服"));
     }
 
     @Test

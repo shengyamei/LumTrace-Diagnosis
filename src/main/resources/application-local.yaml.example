@@ -1,0 +1,10 @@
+# ============================================================
+# 本地私有配置模板（可提交仓库，不含真实 Key）
+# 使用方式：复制本文件为 application-local.yaml，填入真实 Key。
+# application-local.yaml 已被 .gitignore 忽略，不会进入 GitHub 仓库。
+# 启动演示：-Dspring-boot.run.profiles=h2,local
+# ============================================================
+lumtrace:
+  ai:
+    llm:
+      api-key: ""

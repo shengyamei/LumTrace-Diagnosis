@@ -4,8 +4,9 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/lumtrace_diagnosis?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: root
+    # 本机 MySQL 账号密码：优先读环境变量，避免真实密码入库
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:root}
   servlet:
     multipart:
       max-file-size: 10MB
@@ -36,10 +37,12 @@ lumtrace:
     # 离线降级开关：true=完全离线，仅本地规则库运行（大赛现场断网演示一键切换）
     offline-mode: false
     confidence-threshold: 0.35
+    # 默认对接通义千问 DashScope 的 OpenAI 兼容端点，换供应商只改 base-url/model
+    # 冒烟前先设置环境变量 LUMTRACE_LLM_API_KEY，勿把 Key 提交到仓库
     llm:
-      base-url: https://api.openai.com/v1
-      api-key: ""
-      model: gpt-4o-mini
+      base-url: ${LUMTRACE_LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${LUMTRACE_LLM_API_KEY:}
+      model: ${LUMTRACE_LLM_MODEL:qwen-plus}
       timeout-ms: 15000
 
 logging:

@@ -1,5 +1,7 @@
 package org.csu.lumtrace.lumtracediagnosis.common.util;
 
+import org.csu.lumtrace.lumtracediagnosis.common.constant.AppConstants;
+
 /**
  * 用户上下文（ThreadLocal 存储当前请求的用户信息）
  */
@@ -20,6 +22,12 @@ public final class UserContext {
 
     public static String getRole() {
         return ROLE.get();
+    }
+
+    /** 医生或管理员：可跨用户查看诊断记录/报告，可复核报告 */
+    public static boolean isDoctorOrAdmin() {
+        String role = ROLE.get();
+        return AppConstants.ROLE_DOCTOR.equals(role) || AppConstants.ROLE_ADMIN.equals(role);
     }
 
     public static void clear() {
